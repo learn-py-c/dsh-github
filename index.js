@@ -6,8 +6,9 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
 const runFile = promisify(execFile)
-const OWNER = '@local/dsh-github-connect'
+const OWNER = '@local/dsh-github'
 const RECORD = `${OWNER}/oauth`
+const LEGACY_RECORD = '@local/dsh-github-connect/oauth'
 const DEVICE_CLIENT_ID = '178c6fc778ccc68e1d6a'
 
 const DEFAULTS = {
@@ -16,7 +17,7 @@ const DEFAULTS = {
   expiresInMs: 15 * 60 * 1000,
 }
 
-export const name = 'github-connect'
+export const name = 'dsh-github'
 export const inject = ['credentials', 'tools']
 
 const ok = text => ({ kind: 'success', text })
@@ -32,7 +33,8 @@ export function apply(ctx, rawConfig = {}) {
   })
 
   async function readGrant() {
-    const record = await ctx.credentials.readRecord(RECORD)
+    const record = (await ctx.credentials.readRecord(RECORD))
+      ?? (await ctx.credentials.readRecord(LEGACY_RECORD))
     return record?.kind === 'grant' ? record.payload : undefined
   }
 
@@ -43,7 +45,7 @@ export function apply(ctx, rawConfig = {}) {
   async function post(url, body) {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'dsh-github-connect' },
+      headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'dsh-github' },
       body: JSON.stringify(body),
     })
     return response.json()
@@ -51,7 +53,7 @@ export function apply(ctx, rawConfig = {}) {
 
   async function fetchUser(token) {
     const response = await fetch('https://api.github.com/user', {
-      headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}`, 'user-agent': 'dsh-github-connect' },
+      headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}`, 'user-agent': 'dsh-github' },
     })
     if (!response.ok) throw new Error(`GitHub 用户信息请求失败 (${response.status})`)
     return response.json()
@@ -116,20 +118,6 @@ export function apply(ctx, rawConfig = {}) {
     }
   }
 
-  async function configStatus() { return ok('ready') }
-
-  async function statusText() {
-    const grant = await readGrant()
-    if (grant?.login) return ok(`@${grant.login}`)
-    if (lastError) return ok(`!${lastError}`)
-    return ok('未连接 GitHub / GitHub not connected')
-  }
-
-  async function logout() {
-    await ctx.credentials.deleteRecord(RECORD)
-    lastError = null
-    return ok('已断开 GitHub 连接 / GitHub disconnected')
-  }
 
   function json(res, status, value) {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
@@ -140,22 +128,23 @@ export function apply(ctx, rawConfig = {}) {
   if (webServer) {
     ctx.effect(() => {
       const unregister = [
-        webServer.register({ kind: 'exact', path: '/github-connect/status', auth: 'anonymous', handler: async (_req, res) => {
+        webServer.register({ kind: 'exact', path: '/dsh-github/status', auth: 'anonymous', handler: async (_req, res) => {
           const grant = await readGrant()
           json(res, 200, { connected: Boolean(grant?.login), login: grant?.login || '', error: lastError || '' })
         } }),
-        webServer.register({ kind: 'exact', path: '/github-connect/login', auth: 'anonymous', handler: async (_req, res) => {
+        webServer.register({ kind: 'exact', path: '/dsh-github/login', auth: 'anonymous', handler: async (_req, res) => {
           const result = await startLogin()
           json(res, 200, { ok: result.kind === 'success', url: result.kind === 'success' ? result.text : '', error: result.kind === 'error' ? result.text : '' })
         } }),
-        webServer.register({ kind: 'exact', path: '/github-connect/logout', auth: 'anonymous', handler: async (_req, res) => {
+        webServer.register({ kind: 'exact', path: '/dsh-github/logout', auth: 'anonymous', handler: async (_req, res) => {
           await ctx.credentials.deleteRecord(RECORD)
+          await ctx.credentials.deleteRecord(LEGACY_RECORD)
           lastError = null
           json(res, 200, { ok: true })
         } }),
       ]
       return () => { for (const dispose of unregister) dispose() }
-    }, 'github-connect: web routes')
+    }, 'dsh-github: web routes')
   }
 
   async function git(args, cwd, token) {
@@ -198,7 +187,7 @@ export function apply(ctx, rawConfig = {}) {
 
   ctx.tools.register(textTool(
     'github_login',
-    'Start GitHub OAuth login. Returns an authorize URL for the user to open in a browser.',
+    'Start GitHub device login. Returns a verification URL for the user to open in a browser.',
     obj({}),
     async () => {
       const result = await startLogin()
@@ -210,7 +199,7 @@ export function apply(ctx, rawConfig = {}) {
     'github_logout',
     'Remove the stored GitHub authorization.',
     obj({}),
-    async () => { await ctx.credentials.deleteRecord(RECORD); lastError = null; return '已断开 GitHub 连接 / GitHub disconnected.' },
+    async () => { await ctx.credentials.deleteRecord(RECORD); await ctx.credentials.deleteRecord(LEGACY_RECORD); lastError = null; return '已断开 GitHub 连接 / GitHub disconnected.' },
   ))
 
   ctx.tools.register(textTool(

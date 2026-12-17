@@ -1,5 +1,5 @@
 {
-  "name": "@local/dsh-github-connect",
+  "name": "@local/dsh-github",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -18,7 +18,9 @@
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
-    "icon.svg"
+    "icon.svg",
+    "README.md",
+    "LICENSE"
   ],
   "dsh": {
     "bundle": {

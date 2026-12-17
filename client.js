@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/dsh-github-connect',
+  id: '@local/dsh-github',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -43,7 +43,7 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.locale.register(NS, { en, zh }))
         const t = ctx.locale.bind(NS)
 
-        const API = '/github-connect'
+        const API = '/dsh-github'
         async function api(path, options = {}) {
           const response = await fetch(API + path, {
             ...options, headers: { 'content-type': 'application/json', ...(options.headers || {}) },
@@ -167,12 +167,12 @@ window.__ModuleLoader__.load({
         }
 
         ctx.slots.inject('settings.section', () => ctx.slots.register({
-          name: 'settings.section', id: 'github-connect', order: 90,
+          name: 'settings.section', id: 'dsh-github', order: 90,
           label: () => t('settingsTitle'), locale: NS,
         }, GithubSettings))
 
         ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
-          name: 'settings.section.icon', id: 'github-connect',
+          name: 'settings.section.icon', id: 'dsh-github',
         }, function GithubSettingsIcon({ size }) { return glyph(size || 16) }))
       },
     }

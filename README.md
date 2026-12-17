@@ -73,7 +73,7 @@ dsh-github/
 2. 浏览器打开 verification_uri?user_code=...。
 3. Host 按 GitHub 返回的 interval 轮询 https://github.com/login/oauth/access_token。
 4. 拿到令牌后调用 https://api.github.com/user 获取账号信息。
-5. 将授权记录写入 DSH 本地凭据库，键名 @local/dsh-github-connect/oauth。
+5. 将授权记录写入 DSH 本地凭据库，键名 @local/dsh-github/oauth。旧键 @local/dsh-github-connect/oauth 会自动兼容读取，因此改名后登录状态不会丢失。
 
 默认使用 GitHub CLI 的公开设备客户端 ID。这是公开客户端标识，不是用户凭据。如需改用自己的 OAuth App，可在 cordis.patch.yml 中覆盖 deviceClientId。
 
@@ -81,9 +81,9 @@ dsh-github/
 
 Client 不通过斜杠命令查询状态，而是访问 DSH Web 服务的同源路由：
 
-- GET /github-connect/status：返回 connected、login、error
-- POST /github-connect/login：开始设备登录，返回验证地址
-- POST /github-connect/logout：删除保存的授权
+- GET /dsh-github/status：返回 connected、login、error
+- POST /dsh-github/login：开始设备登录，返回验证地址
+- POST /dsh-github/logout：删除保存的授权
 
 这样连接过程中的轮询不会写入会话日志，也不会在对话窗口显示任何命令记录。
 
@@ -133,7 +133,7 @@ node --check client.js
 - 点击后没有跳转：确认浏览器允许弹出窗口，并重新加载 DSH 页面。
 - GitHub 页面提示代码无效：设备码通常 15 分钟内有效，重新点击连接即可生成新码。
 - 代理执行 Git 失败：先确认「设置 → GitHub 连接」显示已连接，并检查仓库远端是否为 HTTPS GitHub 地址。
-- 状态不更新：刷新 GUI 页面，确认 /github-connect/status 返回 JSON。
+- 状态不更新：刷新 GUI 页面，确认 /dsh-github/status 返回 JSON。
 
 ## 许可证
 
