@@ -1,0 +1,9 @@
+- insert:
+    - id: github-connect
+      name: '@local/dsh-github-connect'
+      config:
+        clientId: 'YOUR_GITHUB_OAUTH_CLIENT_ID'
+        clientSecretEnv: GITHUB_OAUTH_CLIENT_SECRET
+        callbackHost: 127.0.0.1
+        callbackPort: 17823
+        scope: repo

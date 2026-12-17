@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GitHub connect",
+    "description": "Adds a Connect GitHub button below the composer and a Settings > GitHub connection page. Clicking it opens GitHub's device login page; after you approve the code, DSH automatically stores the login and the agent can run git add, commit, push and pull. No OAuth app setup is needed.",
+    "detail": "docs/DETAIL.md"
+  }
+}

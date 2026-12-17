@@ -1,0 +1,140 @@
+# dsh-github
+
+一个用于 DeepSeek Harness（DSH）的 GitHub 连接插件。点击一次即可打开 GitHub 设备登录页；用户在网页上完成登录后，DSH 自动保存授权，并让代理执行 Git 操作。
+
+## 功能特性
+
+- 一键设备登录：不需要注册 OAuth App，也不需要填写 Client Secret。
+- 自动保持登录：授权成功后自动获取访问令牌并存入 DSH 本地凭据库。
+- 登录入口只在「设置 → GitHub 连接」；会话输入框下方不再显示按钮。
+- 状态查询走 DSH Web 服务的同源接口，不写会话日志，不在对话里刷屏。
+- 代理工具：github_status、github_login、github_logout、github_git。
+- github_git 支持 status、add、commit、push、pull、commit_push。
+- 令牌通过 Git 环境变量注入，不出现在命令行参数中。
+
+## 环境要求
+
+- DSH >= 0.3.0-rc.3（已在 0.3.0-rc.3 验证）
+- Node.js：使用 DSH 自带运行时（依赖全局 fetch）
+- Git 2.31+（支持 GIT_CONFIG_COUNT 环境变量）
+- 可访问 github.com 与 api.github.com
+- DSH Web GUI
+
+## 安装
+
+1. 克隆仓库：
+
+   ```bash
+   git clone https://github.com/learn-py-c/dsh-github.git
+   cd dsh-github
+   ```
+
+2. 在 DSH 的「插件」页面选择「添加本地目录」，选中本仓库根目录（包含 package.json 的目录）。
+
+3. 重新加载 Web GUI 页面，使 Client 模块进入浏览器模块图。
+
+## 使用
+
+1. 打开 DSH 的「设置」，在左侧导航找到「GitHub 连接」。
+2. 点击「连接 GitHub」。
+3. 浏览器打开 GitHub 设备登录页（形如 https://github.com/login/device?user_code=XXXX-XXXX），DSH 按钮旁同时显示设备码。
+4. 在 GitHub 页面登录并确认设备码。
+5. 回到 DSH，按钮变为「@用户名 · 断开连接」，表示登录已保存。
+
+之后可以让代理执行 Git 操作，例如：
+
+- 把当前目录的改动提交并推送到 origin
+- 查看当前仓库状态
+- 拉取远端更新
+
+代理会调用 github_git 工具，使用已保存的令牌完成操作。
+
+## 目录结构
+
+```text
+dsh-github/
+├── package.json          # bundle 清单与 Client 注入声明
+├── cordis.patch.yml      # DSH 插件行与可调配置
+├── index.js              # Host：设备登录、凭据、Web 路由、Git 工具
+├── client.js             # Client：设置页 UI 与状态轮询
+├── icon.svg              # 插件图标
+├── locale/en.json        # 英文元数据
+├── locale/zh.json        # 中文元数据
+└── docs/                 # 插件详情与预览图
+```
+
+## 工作原理
+
+### 设备登录
+
+插件使用 GitHub Devices Flow：
+
+1. 向 https://github.com/login/device/code 请求 device_code、user_code 和 verification_uri。
+2. 浏览器打开 verification_uri?user_code=...。
+3. Host 按 GitHub 返回的 interval 轮询 https://github.com/login/oauth/access_token。
+4. 拿到令牌后调用 https://api.github.com/user 获取账号信息。
+5. 将授权记录写入 DSH 本地凭据库，键名 @local/dsh-github-connect/oauth。
+
+默认使用 GitHub CLI 的公开设备客户端 ID。这是公开客户端标识，不是用户凭据。如需改用自己的 OAuth App，可在 cordis.patch.yml 中覆盖 deviceClientId。
+
+### 状态同步
+
+Client 不通过斜杠命令查询状态，而是访问 DSH Web 服务的同源路由：
+
+- GET /github-connect/status：返回 connected、login、error
+- POST /github-connect/login：开始设备登录，返回验证地址
+- POST /github-connect/logout：删除保存的授权
+
+这样连接过程中的轮询不会写入会话日志，也不会在对话窗口显示任何命令记录。
+
+### Git 操作
+
+令牌通过以下 Git 环境变量注入：
+
+- GIT_CONFIG_COUNT=1
+- GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader
+- GIT_CONFIG_VALUE_0=AUTHORIZATION: basic <base64(x-access-token:TOKEN)>
+- GIT_TERMINAL_PROMPT=0
+
+令牌不会出现在命令行参数或工具参数中。
+
+## 配置
+
+cordis.patch.yml 中的可调项：
+
+- scope：默认 repo，GitHub 授权范围
+- deviceClientId：默认 GitHub CLI 公开客户端 ID
+- expiresInMs：默认 900000（15 分钟），本地等待授权的最长时间
+
+普通用户无需修改这些配置。
+
+## 代理工具
+
+- github_status：查看是否已连接及账号名
+- github_login：开始登录并返回验证地址
+- github_logout：清除已保存授权
+- github_git：执行 Git 操作，参数 action、cwd、message、remote、branch
+
+github_git.action 可选值：status、add、commit、push、pull、commit_push。commit 与 commit_push 需要提供 message。remote 默认为 origin。
+
+## 开发
+
+修改源码后执行语法检查：
+
+```bash
+node --check index.js
+node --check client.js
+```
+
+然后在 DSH 中对插件行执行一次 recompose（重新启用插件），Client 代码会进入浏览器模块图。本仓库是普通 JS bundle，没有构建步骤。
+
+## 故障排查
+
+- 点击后没有跳转：确认浏览器允许弹出窗口，并重新加载 DSH 页面。
+- GitHub 页面提示代码无效：设备码通常 15 分钟内有效，重新点击连接即可生成新码。
+- 代理执行 Git 失败：先确认「设置 → GitHub 连接」显示已连接，并检查仓库远端是否为 HTTPS GitHub 地址。
+- 状态不更新：刷新 GUI 页面，确认 /github-connect/status 返回 JSON。
+
+## 许可证
+
+MIT。详见 LICENSE。
