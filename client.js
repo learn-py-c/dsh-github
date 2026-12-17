@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/dsh-github',
+  id: '@learn-py-c/dsh-github',
   factory(require) {
     const React = require('react')
     const h = React.createElement

@@ -6,9 +6,9 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
 const runFile = promisify(execFile)
-const OWNER = '@local/dsh-github'
+const OWNER = '@learn-py-c/dsh-github'
 const RECORD = `${OWNER}/oauth`
-const LEGACY_RECORD = '@local/dsh-github-connect/oauth'
+const LEGACY_RECORDS = ['@local/dsh-github/oauth', '@local/dsh-github-connect/oauth']
 const DEVICE_CLIENT_ID = '178c6fc778ccc68e1d6a'
 
 const DEFAULTS = {
@@ -33,8 +33,11 @@ export function apply(ctx, rawConfig = {}) {
   })
 
   async function readGrant() {
-    const record = (await ctx.credentials.readRecord(RECORD))
-      ?? (await ctx.credentials.readRecord(LEGACY_RECORD))
+    let record = await ctx.credentials.readRecord(RECORD)
+    for (const key of LEGACY_RECORDS) {
+      if (record !== undefined) break
+      record = await ctx.credentials.readRecord(key)
+    }
     return record?.kind === 'grant' ? record.payload : undefined
   }
 
@@ -138,7 +141,7 @@ export function apply(ctx, rawConfig = {}) {
         } }),
         webServer.register({ kind: 'exact', path: '/dsh-github/logout', auth: 'anonymous', handler: async (_req, res) => {
           await ctx.credentials.deleteRecord(RECORD)
-          await ctx.credentials.deleteRecord(LEGACY_RECORD)
+          for (const key of LEGACY_RECORDS) await ctx.credentials.deleteRecord(key)
           lastError = null
           json(res, 200, { ok: true })
         } }),
@@ -199,7 +202,7 @@ export function apply(ctx, rawConfig = {}) {
     'github_logout',
     'Remove the stored GitHub authorization.',
     obj({}),
-    async () => { await ctx.credentials.deleteRecord(RECORD); await ctx.credentials.deleteRecord(LEGACY_RECORD); lastError = null; return '已断开 GitHub 连接 / GitHub disconnected.' },
+    async () => { await ctx.credentials.deleteRecord(RECORD); for (const key of LEGACY_RECORDS) await ctx.credentials.deleteRecord(key); lastError = null; return '已断开 GitHub 连接 / GitHub disconnected.' },
   ))
 
   ctx.tools.register(textTool(

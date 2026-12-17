@@ -93,7 +93,7 @@ dsh-github/
 2. 浏览器打开 verification_uri?user_code=...。
 3. Host 按 GitHub 返回的 interval 轮询 https://github.com/login/oauth/access_token。
 4. 拿到令牌后调用 https://api.github.com/user 获取账号信息。
-5. 将授权记录写入 DSH 本地凭据库，键名 @local/dsh-github/oauth。旧键 @local/dsh-github-connect/oauth 会自动兼容读取，因此改名后登录状态不会丢失。
+5. 将授权记录写入 DSH 本地凭据库，键名 @learn-py-c/dsh-github/oauth。旧键 @local/dsh-github/oauth 与 @local/dsh-github-connect/oauth 会自动兼容读取，因此改名后登录状态不会丢失。
 
 默认使用 GitHub CLI 的公开设备客户端 ID。这是公开客户端标识，不是用户凭据。如需改用自己的 OAuth App，可在 cordis.patch.yml 中覆盖 deviceClientId。
 
