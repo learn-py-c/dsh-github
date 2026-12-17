@@ -22,16 +22,36 @@
 
 ## 安装
 
-1. 克隆仓库：
+### 图形界面（推荐）
 
-   ```bash
-   git clone https://github.com/learn-py-c/dsh-github.git
-   cd dsh-github
+1. 打开 DSH 的「插件」页面，点击「添加插件」。
+2. 粘贴 GitHub 仓库链接：
+
+   ```text
+   https://github.com/learn-py-c/dsh-github
    ```
 
-2. 在 DSH 的「插件」页面选择「添加本地目录」，选中本仓库根目录（包含 package.json 的目录）。
+3. 确认安装。DSH 会按 Git 仓库规格安装 bundle，并自动启用插件。
+4. 重新加载 Web GUI 页面，使 Client 模块进入浏览器模块图。
 
-3. 重新加载 Web GUI 页面，使 Client 模块进入浏览器模块图。
+GitHub 仓库链接会被 DSH 识别为 Git 安装源，无需先克隆到本地。
+
+### 命令行
+
+```bash
+dsh plugin --profile web add github:learn-py-c/dsh-github
+```
+
+### 本地开发安装
+
+开发时可以先克隆再添加本地目录：
+
+```bash
+git clone https://github.com/learn-py-c/dsh-github.git
+cd dsh-github
+```
+
+然后在「插件」页面选择「添加本地目录」，选中仓库根目录（包含 `package.json` 的目录）。
 
 ## 使用
 
