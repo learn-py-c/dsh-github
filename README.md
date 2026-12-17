@@ -93,7 +93,7 @@ Client 不通过斜杠命令查询状态，而是访问 DSH Web 服务的同源�
 
 - GIT_CONFIG_COUNT=1
 - GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader
-- GIT_CONFIG_VALUE_0=AUTHORIZATION: basic <base64(x-access-token:TOKEN)>
+- `GIT_CONFIG_VALUE_0=AUTHORIZATION: basic <base64(x-access-token:TOKEN)>`
 - GIT_TERMINAL_PROMPT=0
 
 令牌不会出现在命令行参数或工具参数中。
