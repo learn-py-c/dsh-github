@@ -6,9 +6,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
 const runFile = promisify(execFile)
-const OWNER = '@learn-py-c/dsh-github'
-const RECORD = `${OWNER}/oauth`
-const LEGACY_RECORDS = ['@local/dsh-github/oauth', '@local/dsh-github-connect/oauth']
+const RECORD = 'dsh-github/oauth'
 const DEVICE_CLIENT_ID = '178c6fc778ccc68e1d6a'
 
 const DEFAULTS = {
@@ -18,7 +16,7 @@ const DEFAULTS = {
 }
 
 export const name = 'dsh-github'
-export const inject = ['credentials', 'tools']
+export const inject = ['credentials', 'tools', 'webServer']
 
 const ok = text => ({ kind: 'success', text })
 const fail = text => ({ kind: 'error', text })
@@ -33,11 +31,7 @@ export function apply(ctx, rawConfig = {}) {
   })
 
   async function readGrant() {
-    let record = await ctx.credentials.readRecord(RECORD)
-    for (const key of LEGACY_RECORDS) {
-      if (record !== undefined) break
-      record = await ctx.credentials.readRecord(key)
-    }
+    const record = await ctx.credentials.readRecord(RECORD)
     return record?.kind === 'grant' ? record.payload : undefined
   }
 
@@ -127,7 +121,7 @@ export function apply(ctx, rawConfig = {}) {
     res.end(JSON.stringify(value))
   }
 
-  const webServer = ctx.get('webServer')
+  const webServer = ctx.webServer
   if (webServer) {
     ctx.effect(() => {
       const unregister = [
@@ -141,7 +135,6 @@ export function apply(ctx, rawConfig = {}) {
         } }),
         webServer.register({ kind: 'exact', path: '/dsh-github/logout', auth: 'anonymous', handler: async (_req, res) => {
           await ctx.credentials.deleteRecord(RECORD)
-          for (const key of LEGACY_RECORDS) await ctx.credentials.deleteRecord(key)
           lastError = null
           json(res, 200, { ok: true })
         } }),
@@ -202,7 +195,7 @@ export function apply(ctx, rawConfig = {}) {
     'github_logout',
     'Remove the stored GitHub authorization.',
     obj({}),
-    async () => { await ctx.credentials.deleteRecord(RECORD); for (const key of LEGACY_RECORDS) await ctx.credentials.deleteRecord(key); lastError = null; return '已断开 GitHub 连接 / GitHub disconnected.' },
+    async () => { await ctx.credentials.deleteRecord(RECORD); lastError = null; return '已断开 GitHub 连接 / GitHub disconnected.' },
   ))
 
   ctx.tools.register(textTool(
