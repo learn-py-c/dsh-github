@@ -125,6 +125,7 @@ window.__ModuleLoader__.load({
         function GithubSettings() {
           const [status, setStatus] = React.useState(null)
           const [repos, setRepos] = React.useState([])
+          const [scanDone, setScanDone] = React.useState(false)
           const [repoPath, setRepoPath] = React.useState('')
           const [scanRoot, setScanRoot] = React.useState('')
           const [protectMain, setProtectMain] = React.useState(true)
@@ -222,9 +223,14 @@ window.__ModuleLoader__.load({
           async function onScan() {
             if (busy) return
             setBusy(true)
+            setScanDone(false)
             try {
               const data = await api('/repos', { method: 'POST', body: JSON.stringify({ scanRoots: scanRoot ? [scanRoot] : undefined }) })
-              if (alive.current) setRepos(data.repos || [])
+              if (alive.current) {
+                setRepos(data.repos || [])
+                setScanDone(true)
+                if (data.error) setNotice(data.error)
+              }
             } catch (e) {
               if (alive.current) setNotice(e?.message || String(e))
             } finally {
@@ -270,7 +276,7 @@ window.__ModuleLoader__.load({
             h('div', { style: boxStyle },
               h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
                 h('span', { style: { fontSize: '13px', fontWeight: 500, color: 'var(--dsw-alias-label-primary)' } }, t('repoTitle')),
-                h('button', { type: 'button', disabled: busy, onClick: onScan, style: buttonStyle }, t('scan')),
+                h('button', { type: 'button', disabled: busy, onClick: onScan, 'aria-busy': busy, style: buttonStyle }, busy ? t('working') : t('scan')),
                 h('button', { type: 'button', disabled: busy, onClick: onSave, style: buttonStyle }, t('save')),
               ),
               h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
@@ -284,7 +290,7 @@ window.__ModuleLoader__.load({
               repos.length ? h('select', { 'aria-label': t('chooseRepo'), value: repoPath, onChange: e => setRepoPath(e.target.value), style: { ...inputStyle, flex: '1 1 100%' } },
                 h('option', { value: '' }, t('chooseRepo')),
                 ...repos.map(item => h('option', { key: item.path, value: item.path }, `${item.path} (${item.branch || 'detached'}, ${item.dirty ? 'dirty' : 'clean'})`)),
-              ) : null,
+              ) : (scanDone ? h('div', { style: muted }, t('noRepos')) : null),
               h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer' } },
                 h('input', { type: 'checkbox', checked: protectMain, onChange: e => setProtectMain(e.target.checked) }),
                 h('span', null, t('protectMain')),

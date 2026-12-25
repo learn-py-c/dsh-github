@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { homedir } from 'node:os'
 
 const runFile = promisify(execFile)
 const RECORD = 'dsh-github/oauth'
@@ -238,7 +239,7 @@ export function apply(ctx, rawConfig = {}) {
   }
 
   async function scanRepos(prefs, token) {
-    const roots = prefs.scanRoots.length ? prefs.scanRoots : [process.cwd()]
+    const roots = prefs.scanRoots.length ? prefs.scanRoots : [...new Set([process.cwd(), homedir()])]
     const found = new Map()
     const visited = new Set()
     const maxDepth = Math.max(0, Math.min(4, Number(config.scanDepth) || 2))
