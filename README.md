@@ -8,7 +8,7 @@
 - 自动保持登录：授权成功后自动获取访问令牌并存入 DSH 本地凭据库。
 - 登录入口只在「设置 → GitHub 连接」；会话输入框下方不再显示按钮。
 - 状态查询走 DSH Web 服务的同源接口，不写会话日志，不在对话里刷屏。
-- 仓库绑定与自动 cwd：在设置页选择默认仓库，`github_git` 不再需要每次传 `cwd`；可扫描并列出本机 git 仓库。
+- 仓库绑定与自动 cwd：在设置页「扫描 GitHub 仓库」列出账号可访问的在线仓库，选择后保存 `owner/repo`；可一键克隆到本地并设为 `github_git` 默认目录。
 - 提交前检查与保护：`commit_push` 先输出分支、状态与 `diff --stat`；可开启「禁止直接推送 main/master」保护，禁止强推。
 - 完整 Git 工具集：status、add、commit、push、pull、commit_push、diff、log、branch、checkout、stash、fetch、tag、remote、undo_commit。
 - PR / Issue 工具：`github_api` 支持仓库信息、PR 列表/详情/创建/评论、Issue 列表/详情/创建，owner/repo 默认取绑定仓库。
@@ -64,7 +64,7 @@ cd dsh-github
 3. 浏览器打开 GitHub 设备登录页（形如 https://github.com/login/device?user_code=XXXX-XXXX），DSH 按钮旁同时显示设备码。
 4. 在 GitHub 页面登录并确认设备码。
 5. 回到 DSH，账号区显示 `@用户名 · 断开连接`，表示登录已保存。
-6. 在「仓库绑定」中点击「扫描仓库」或直接输入仓库绝对路径，点击「保存」；需要时点击「验证连接」检查令牌是否有效。
+6. 在「仓库绑定」中点击「扫描 GitHub 仓库」选择在线仓库，或直接输入 `owner/repo`；点击「克隆到本地」可检出并绑定本地目录，也可手动填写本地路径；点击「保存」生效。需要时点击「验证连接」检查令牌。
 
 之后可以让代理执行 Git 操作，例如：
 
@@ -109,13 +109,14 @@ dsh-github/
 Client 不通过斜杠命令查询状态，而是访问 DSH Web 服务的同源路由：
 
 - GET /dsh-github/status：返回 connected、login、name、scope、obtainedAt、verified、repo、prefs、error
-- GET /dsh-github/repos：扫描并返回本机 git 仓库及分支/远端/脏状态
-- POST /dsh-github/prefs：保存 repoPath、protectMain、scanRoots
+- GET /dsh-github/repos：调用 GitHub API 列出账号可访问的在线仓库
+- POST /dsh-github/clone：克隆选中的 GitHub 仓库到本地并绑定
+- POST /dsh-github/prefs：保存 repoPath、githubRepo、protectMain
 - POST /dsh-github/verify：调用 GitHub API 验证令牌
 - POST /dsh-github/login：开始设备登录，返回验证地址
 - POST /dsh-github/logout：删除保存的授权
 
-偏好保存在本地凭据记录 `dsh-github/prefs`，重启后保持。
+偏好保存在本地凭据记录 `dsh-github/prefs`，包含 `githubRepo`（owner/repo）、`repoPath`（本地目录）和 `protectMain`，重启后保持。
 
 这样连接过程中的轮询不会写入会话日志，也不会在对话窗口显示任何命令记录。
 
@@ -138,8 +139,7 @@ cordis.patch.yml 中的可调项：
 - deviceClientId：默认 GitHub CLI 公开客户端 ID
 - expiresInMs：默认 900000（15 分钟），本地等待授权的最长时间
 - protectMain：默认 true，是否禁止直接推送到 main/master（可在设置页覆盖）
-- scanDepth：默认 2，仓库扫描目录深度
-- maxRepos：默认 30，扫描最多返回的仓库数
+- repoLimit：默认 100，列出 GitHub 仓库的最大数量
 
 普通用户无需修改这些配置。
 
@@ -148,13 +148,13 @@ cordis.patch.yml 中的可调项：
 - github_status：查看连接、scope 与绑定仓库的分支/状态
 - github_login：开始登录并返回验证地址
 - github_logout：清除已保存授权
-- github_repo：查看当前仓库或扫描本机仓库（action: current | scan）
+- github_repo：查看绑定的 GitHub 仓库或列出账号在线仓库（action: current | scan）
 - github_git：受保护的 Git 操作
 - github_api：GitHub REST API（PR / Issue / 仓库信息）
 
 github_git.action 可选值：status、add、commit、push、pull、commit_push、diff、log、branch、checkout、stash、fetch、tag、remote、undo_commit。参数包括 cwd、message、remote、branch、count、stashAction；未传 cwd 时使用设置页绑定的仓库。`commit` 与 `commit_push` 需要 `message`，`commit_push` 会附带提交前检查；`protectMain` 开启时禁止在 main/master 上 push。
 
-github_api.resource 可选值：repo_info、pr_list、pr_view、pr_create、pr_comments、pr_comment_create、issue_list、issue_view、issue_create、user_info。参数包括 owner、repo、number、title、body、head、base、state、limit；owner/repo 默认来自绑定仓库的 origin 远端。
+github_api.resource 可选值：repo_info、pr_list、pr_view、pr_create、pr_comments、pr_comment_create、issue_list、issue_view、issue_create、user_info。参数包括 owner、repo、number、title、body、head、base、state、limit；owner/repo 默认来自设置页绑定的 `githubRepo`，其次从本地 origin 远端解析。
 
 ## 开发
 

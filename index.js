@@ -4,8 +4,8 @@
  */
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { existsSync, readdirSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { homedir } from 'node:os'
 
 const runFile = promisify(execFile)
@@ -14,15 +14,13 @@ const PREFS_RECORD = 'dsh-github/prefs'
 const DEVICE_CLIENT_ID = '178c6fc778ccc68e1d6a'
 const GITHUB_API = 'https://api.github.com'
 const PROTECTED_BRANCHES = new Set(['main', 'master'])
-const IGNORE_DIRS = new Set(['node_modules', '.git', '.cache', '.pnpm-store', 'dist', 'build', '.next', 'vendor'])
 
 const DEFAULTS = {
   scope: 'repo',
   deviceClientId: DEVICE_CLIENT_ID,
   expiresInMs: 15 * 60 * 1000,
   protectMain: true,
-  scanDepth: 2,
-  maxRepos: 30,
+  repoLimit: 100,
 }
 
 export const name = 'dsh-github'
@@ -56,7 +54,7 @@ export function apply(ctx, rawConfig = {}) {
     return {
       repoPath: typeof payload?.repoPath === 'string' ? payload.repoPath : '',
       protectMain: payload?.protectMain !== false,
-      scanRoots: Array.isArray(payload?.scanRoots) ? payload.scanRoots.filter(x => typeof x === 'string') : [],
+      githubRepo: typeof payload?.githubRepo === 'string' ? payload.githubRepo : '',
     }
   }
 
@@ -65,7 +63,7 @@ export function apply(ctx, rawConfig = {}) {
     const next = {
       repoPath: typeof patch.repoPath === 'string' ? patch.repoPath.trim() : current.repoPath,
       protectMain: typeof patch.protectMain === 'boolean' ? patch.protectMain : current.protectMain,
-      scanRoots: Array.isArray(patch.scanRoots) ? patch.scanRoots.filter(x => typeof x === 'string').map(x => x.trim()).filter(Boolean) : current.scanRoots,
+      githubRepo: typeof patch.githubRepo === 'string' ? patch.githubRepo.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '') : current.githubRepo,
     }
     await ctx.credentials.modifyRecord(PREFS_RECORD, async () => ({ kind: 'grant', payload: next }))
     return next
@@ -238,40 +236,30 @@ export function apply(ctx, rawConfig = {}) {
     }
   }
 
-  async function scanRepos(prefs, token) {
-    const roots = prefs.scanRoots.length ? prefs.scanRoots : [...new Set([process.cwd(), homedir()])]
-    const found = new Map()
-    const visited = new Set()
-    const maxDepth = Math.max(0, Math.min(4, Number(config.scanDepth) || 2))
-    async function walk(dir, depth) {
-      const key = resolve(dir)
-      if (visited.has(key)) return
-      visited.add(key)
-      if (found.size >= config.maxRepos) return
-      if (existsSync(join(key, '.git'))) {
-        const info = await repoInfo(key, token)
-        if (info) found.set(info.path, info)
-        return
-      }
-      if (depth >= maxDepth) return
-      let entries
-      try { entries = readdirSync(key, { withFileTypes: true }) } catch { return }
-      for (const entry of entries) {
-        if (!entry.isDirectory() || entry.name.startsWith('.') || IGNORE_DIRS.has(entry.name)) continue
-        await walk(join(key, entry.name), depth + 1)
-        if (found.size >= config.maxRepos) return
-      }
-    }
-    for (const root of roots) {
-      if (typeof root !== 'string' || !root.trim() || !existsSync(root)) continue
-      try { if (!statSync(root).isDirectory()) continue } catch { continue }
-      await walk(root, 0)
-    }
-    if (prefs.repoPath && existsSync(prefs.repoPath) && !found.has(resolve(prefs.repoPath))) {
-      const info = await repoInfo(prefs.repoPath, token)
-      if (info) found.set(info.path, info)
-    }
-    return [...found.values()]
+  async function listGithubRepos(token) {
+    const limit = Math.max(1, Math.min(100, Number(config.repoLimit) || 100))
+    const url = `${GITHUB_API}/user/repos?per_page=${limit}&sort=updated&affiliation=owner,collaborator,organization_member`
+    const data = await apiRequest(url, token)
+    return (Array.isArray(data) ? data : []).map(item => ({
+      full_name: item.full_name,
+      owner: item.owner?.login || '',
+      repo: item.name,
+      clone_url: item.clone_url,
+      default_branch: item.default_branch,
+      private: Boolean(item.private),
+      description: item.description || '',
+      html_url: item.html_url,
+      updated_at: item.updated_at,
+    }))
+  }
+
+  async function cloneGithubRepo(fullName, targetDir, token) {
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(fullName)) throw new Error('仓库名格式应为 owner/repo')
+    const target = targetDir && targetDir.trim() ? targetDir.trim() : join(homedir(), fullName.split('/')[1])
+    const result = await gitRaw(['clone', `https://github.com/${fullName}.git`, target], homedir(), token)
+    if (result.code !== 0) throw new Error(result.stderr || result.stdout || 'git clone 失败')
+    await savePrefs({ githubRepo: fullName, repoPath: target })
+    return { fullName, path: target }
   }
 
   async function statusPayload() {
@@ -292,6 +280,7 @@ export function apply(ctx, rawConfig = {}) {
       obtainedAt: grant?.obtainedAt || null,
       verified: lastVerify,
       repo,
+      githubRepo: prefs.githubRepo,
       prefs,
       error: lastError || '',
     }
@@ -320,17 +309,21 @@ export function apply(ctx, rawConfig = {}) {
         webServer.register({ kind: 'exact', path: '/dsh-github/status', auth: 'anonymous', handler: async (_req, res) => {
           json(res, 200, await statusPayload())
         } }),
-        webServer.register({ kind: 'exact', path: '/dsh-github/repos', auth: 'anonymous', handler: async (req, res) => {
+        webServer.register({ kind: 'exact', path: '/dsh-github/repos', auth: 'anonymous', handler: async (_req, res) => {
           try {
             const grant = await readGrant()
-            const prefs = await readPrefs()
-            let scan = prefs
-            if (req.method === 'POST') {
-              const body = await readBody(req)
-              if (Array.isArray(body.scanRoots)) scan = { ...prefs, scanRoots: body.scanRoots.filter(x => typeof x === 'string') }
-            }
-            json(res, 200, { repos: await scanRepos(scan, grant?.access || '') })
+            if (!grant?.access) { json(res, 200, { repos: [], error: 'GitHub 未连接 / Not connected' }); return }
+            json(res, 200, { repos: await listGithubRepos(grant.access) })
           } catch (e) { json(res, 200, { repos: [], error: e?.message || String(e) }) }
+        } }),
+        webServer.register({ kind: 'exact', path: '/dsh-github/clone', auth: 'anonymous', handler: async (req, res) => {
+          try {
+            const grant = await readGrant()
+            if (!grant?.access) { json(res, 400, { ok: false, error: 'GitHub 未连接 / Not connected' }); return }
+            const body = await readBody(req)
+            const cloned = await cloneGithubRepo(String(body.fullName || body.githubRepo || ''), body.targetDir, grant.access)
+            json(res, 200, { ok: true, ...cloned, status: await statusPayload() })
+          } catch (e) { json(res, 400, { ok: false, error: e?.message || String(e) }) }
         } }),
         webServer.register({ kind: 'exact', path: '/dsh-github/prefs', auth: 'anonymous', handler: async (req, res) => {
           try {
@@ -390,8 +383,9 @@ export function apply(ctx, rawConfig = {}) {
       const s = await statusPayload()
       if (!s.connected) return 'GitHub 未连接，请先在「设置 → GitHub 连接」登录 / Not connected'
       const lines = [`GitHub 已连接 / Connected: @${s.login} (scope: ${s.scope})`]
-      if (s.repo) lines.push(`仓库 / Repo: ${s.repo.path}`, `分支 / Branch: ${s.repo.branch || '(detached)'}`, `状态 / Status: ${s.repo.dirty ? '有未提交改动 / dirty' : '干净 / clean'}`, `远端 / Remote: ${s.repo.remote || '(none)'}`)
-      else lines.push('未绑定仓库 / No repository bound')
+      if (s.githubRepo) lines.push(`GitHub 仓库 / GitHub repo: ${s.githubRepo}`)
+      if (s.repo) lines.push(`本地目录 / Local: ${s.repo.path}`, `分支 / Branch: ${s.repo.branch || '(detached)'}`, `状态 / Status: ${s.repo.dirty ? '有未提交改动 / dirty' : '干净 / clean'}`, `远端 / Remote: ${s.repo.remote || '(none)'}`)
+      else if (!s.githubRepo) lines.push('未绑定仓库 / No repository bound')
       return lines.join('\n')
     },
   ))
@@ -415,17 +409,17 @@ export function apply(ctx, rawConfig = {}) {
 
   ctx.tools.register(textTool(
     'github_repo',
-    'Inspect bound or discovered GitHub repositories, their branches, remotes, and dirty state.',
-    obj({ action: { type: 'string', enum: ['current', 'scan'], description: 'current reports the bound repository; scan lists git repositories under configured roots.' } }, ['action']),
+    'Inspect the bound GitHub repository or list repositories accessible to the signed-in account.',
+    obj({ action: { type: 'string', enum: ['current', 'scan'], description: 'current reports the bound GitHub repository and local checkout; scan lists repositories on GitHub.' } }, ['action']),
     async args => {
       const grant = await requireGrant()
       const prefs = await readPrefs()
       if (args.action === 'scan') {
-        const repos = await scanRepos(prefs, grant.access)
-        return repos.length ? repos.map(r => `${r.path} | ${r.branch || '(detached)'} | ${r.dirty ? 'dirty' : 'clean'} | ${r.remote || '(no remote)'}`).join('\n') : '未发现仓库 / No repositories found'
+        const repos = await listGithubRepos(grant.access)
+        return repos.length ? repos.map(r => `${r.full_name} | ${r.default_branch} | ${r.private ? 'private' : 'public'}`).join('\n') : '未发现仓库 / No repositories found'
       }
-      const info = await repoInfo(prefs.repoPath || process.cwd(), grant.access)
-      return info ? JSON.stringify(info, null, 2) : '当前目录不是 git 仓库 / Not a git repository'
+      const info = prefs.repoPath ? await repoInfo(prefs.repoPath, grant.access) : null
+      return JSON.stringify({ githubRepo: prefs.githubRepo || '', localRepo: info }, null, 2)
     },
   ))
   ctx.tools.register(textTool(
@@ -519,9 +513,10 @@ export function apply(ctx, rawConfig = {}) {
       const grant = await requireGrant()
       const token = grant.access
       const prefs = await readPrefs()
-      const bound = prefs.repoPath ? await repoInfo(prefs.repoPath, token) : null
-      const owner = args.owner || bound?.owner || ''
-      const repo = args.repo || bound?.repo || ''
+      const bound = prefs.githubRepo && prefs.githubRepo.includes('/') ? prefs.githubRepo.split('/') : null
+      const local = !bound && prefs.repoPath ? await repoInfo(prefs.repoPath, token) : null
+      const owner = args.owner || bound?.[0] || local?.owner || ''
+      const repo = args.repo || bound?.[1] || local?.repo || ''
       const base = `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
       const limit = Math.max(1, Math.min(50, args.limit || 10))
       if (args.resource !== 'user_info' && (!owner || !repo)) throw new Error('无法确定仓库 / Cannot determine owner/repo: bind a repository in Settings or pass owner and repo')

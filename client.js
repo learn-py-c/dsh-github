@@ -26,13 +26,15 @@ window.__ModuleLoader__.load({
       verifiedBad: 'Connection check failed',
       verify: 'Verify connection',
       repoTitle: 'Repository binding',
-      repoPath: 'Repository path',
-      scanRoot: 'Scan root (optional)',
+      githubRepo: 'GitHub repository (owner/repo)',
+      repoPath: 'Local checkout path',
+      clone: 'Clone to local',
+      cloned: 'Cloned and bound',
       save: 'Save',
       saved: 'Settings saved',
-      scan: 'Scan repositories',
+      scan: 'Scan GitHub repos',
       noRepos: 'No repositories found',
-      chooseRepo: 'Choose a repository…',
+      chooseRepo: 'Choose a GitHub repository…',
       protectMain: 'Block direct pushes to main / master',
       protectMainHint: 'When enabled, github_git refuses push and commit_push on main/master. Create a feature branch instead.',
       branch: 'Branch',
@@ -40,7 +42,7 @@ window.__ModuleLoader__.load({
       dirty: 'Has uncommitted changes',
       remote: 'Remote',
       boundRepo: 'Active repository',
-      noBoundRepo: 'No repository bound. Git tools default to the current working directory.',
+      noBoundRepo: 'No GitHub repository bound. github_api needs owner/repo or a bound repository.',
       toolsHint: 'Agent tools: github_status, github_repo, github_git, github_api, github_login, github_logout.',
       configureHint: 'No OAuth app setup is needed. Device login stores the token in the local DSH credential store.',
     }
@@ -66,13 +68,15 @@ window.__ModuleLoader__.load({
       verifiedBad: '连接验证失败',
       verify: '验证连接',
       repoTitle: '仓库绑定',
-      repoPath: '仓库路径',
-      scanRoot: '扫描目录（可选）',
+      githubRepo: 'GitHub 仓库 (owner/repo)',
+      repoPath: '本地仓库路径',
+      clone: '克隆到本地',
+      cloned: '已克隆并绑定',
       save: '保存',
       saved: '设置已保存',
-      scan: '扫描仓库',
+      scan: '扫描 GitHub 仓库',
       noRepos: '未发现仓库',
-      chooseRepo: '选择仓库…',
+      chooseRepo: '选择 GitHub 仓库…',
       protectMain: '禁止直接推送到 main / master',
       protectMainHint: '开启后 github_git 会拒绝在 main/master 上执行 push 和 commit_push，请先建功能分支。',
       branch: '分支',
@@ -80,7 +84,7 @@ window.__ModuleLoader__.load({
       dirty: '有未提交改动',
       remote: '远端',
       boundRepo: '当前仓库',
-      noBoundRepo: '未绑定仓库，Git 工具默认使用当前工作目录。',
+      noBoundRepo: '未绑定 GitHub 仓库，github_api 需要提供 owner/repo 或先在此绑定。',
       toolsHint: '代理工具：github_status、github_repo、github_git、github_api、github_login、github_logout。',
       configureHint: '无需配置 OAuth App。设备登录会把令牌保存到 DSH 本地凭据库。',
     }
@@ -127,7 +131,7 @@ window.__ModuleLoader__.load({
           const [repos, setRepos] = React.useState([])
           const [scanDone, setScanDone] = React.useState(false)
           const [repoPath, setRepoPath] = React.useState('')
-          const [scanRoot, setScanRoot] = React.useState('')
+          const [githubRepo, setGithubRepo] = React.useState('')
           const [protectMain, setProtectMain] = React.useState(true)
           const [busy, setBusy] = React.useState(false)
           const [notice, setNotice] = React.useState('')
@@ -143,7 +147,7 @@ window.__ModuleLoader__.load({
             if (!alive.current) return data
             setStatus(data)
             setRepoPath(data.prefs?.repoPath || '')
-            setScanRoot(data.prefs?.scanRoots?.[0] || '')
+            setGithubRepo(data.prefs?.githubRepo || '')
             setProtectMain(data.prefs?.protectMain !== false)
             return data
           }
@@ -225,7 +229,7 @@ window.__ModuleLoader__.load({
             setBusy(true)
             setScanDone(false)
             try {
-              const data = await api('/repos', { method: 'POST', body: JSON.stringify({ scanRoots: scanRoot ? [scanRoot] : undefined }) })
+              const data = await api('/repos')
               if (alive.current) {
                 setRepos(data.repos || [])
                 setScanDone(true)
@@ -242,14 +246,30 @@ window.__ModuleLoader__.load({
             if (busy) return
             setBusy(true)
             try {
-              const data = await api('/prefs', { method: 'POST', body: JSON.stringify({ repoPath, protectMain, scanRoots: scanRoot ? [scanRoot] : [] }) })
-              if (alive.current) { setNotice(t('saved')); setStatus(data); setRepoPath(data.prefs?.repoPath || ''); setProtectMain(data.prefs?.protectMain !== false); setScanRoot(data.prefs?.scanRoots?.[0] || '') }
+              const data = await api('/prefs', { method: 'POST', body: JSON.stringify({ repoPath, githubRepo, protectMain }) })
+              if (alive.current) { setNotice(t('saved')); setStatus(data); setRepoPath(data.prefs?.repoPath || ''); setGithubRepo(data.prefs?.githubRepo || ''); setProtectMain(data.prefs?.protectMain !== false) }
             } catch (e) {
               if (alive.current) setNotice(e?.message || String(e))
             } finally {
               if (alive.current) setBusy(false)
             }
-          }          const connected = Boolean(status?.connected)
+          }
+
+          async function onClone() {
+            if (busy || !githubRepo) return
+            setBusy(true)
+            try {
+              const data = await api('/clone', { method: 'POST', body: JSON.stringify({ fullName: githubRepo }) })
+              if (!data.ok) throw new Error(data.error || t('apiError'))
+              if (alive.current) { setNotice(t('cloned')); setStatus(data.status); setRepoPath(data.status?.prefs?.repoPath || ''); setGithubRepo(data.status?.prefs?.githubRepo || '') }
+            } catch (e) {
+              if (alive.current) setNotice(e?.message || String(e))
+            } finally {
+              if (alive.current) setBusy(false)
+            }
+          }
+
+          const connected = Boolean(status?.connected)
           const repo = status?.repo || null
           const verified = status?.verified || null
           const boxStyle = { display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', borderRadius: 'var(--dsw-radius-md)', border: '0.5px solid var(--dsw-alias-border-l3)' }
@@ -276,21 +296,22 @@ window.__ModuleLoader__.load({
             h('div', { style: boxStyle },
               h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
                 h('span', { style: { fontSize: '13px', fontWeight: 500, color: 'var(--dsw-alias-label-primary)' } }, t('repoTitle')),
-                h('button', { type: 'button', disabled: busy, onClick: onScan, 'aria-busy': busy, style: buttonStyle }, busy ? t('working') : t('scan')),
+                h('button', { type: 'button', disabled: busy || !connected, onClick: onScan, 'aria-busy': busy, style: buttonStyle }, busy ? t('working') : t('scan')),
+                h('button', { type: 'button', disabled: busy || !githubRepo, onClick: onClone, style: buttonStyle }, t('clone')),
                 h('button', { type: 'button', disabled: busy, onClick: onSave, style: buttonStyle }, t('save')),
               ),
               h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-                h('label', { htmlFor: 'dsh-github-repo-path', style: muted }, t('repoPath')),
-                h('input', { id: 'dsh-github-repo-path', type: 'text', value: repoPath, onChange: e => setRepoPath(e.target.value), placeholder: '/path/to/repo', style: inputStyle }),
+                h('label', { htmlFor: 'dsh-github-repo', style: muted }, t('githubRepo')),
+                h('input', { id: 'dsh-github-repo', type: 'text', value: githubRepo, onChange: e => setGithubRepo(e.target.value), placeholder: 'owner/repo', style: inputStyle }),
               ),
-              h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-                h('label', { htmlFor: 'dsh-github-scan-root', style: muted }, t('scanRoot')),
-                h('input', { id: 'dsh-github-scan-root', type: 'text', value: scanRoot, onChange: e => setScanRoot(e.target.value), placeholder: '/parent/of/repos', style: inputStyle }),
-              ),
-              repos.length ? h('select', { 'aria-label': t('chooseRepo'), value: repoPath, onChange: e => setRepoPath(e.target.value), style: { ...inputStyle, flex: '1 1 100%' } },
+              repos.length ? h('select', { 'aria-label': t('chooseRepo'), value: githubRepo, onChange: e => setGithubRepo(e.target.value), style: { ...inputStyle, flex: '1 1 100%' } },
                 h('option', { value: '' }, t('chooseRepo')),
-                ...repos.map(item => h('option', { key: item.path, value: item.path }, `${item.path} (${item.branch || 'detached'}, ${item.dirty ? 'dirty' : 'clean'})`)),
+                ...repos.map(item => h('option', { key: item.full_name, value: item.full_name }, `${item.full_name} (${item.default_branch || 'main'}${item.private ? ', private' : ''})`)),
               ) : (scanDone ? h('div', { style: muted }, t('noRepos')) : null),
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                h('label', { htmlFor: 'dsh-github-repo-path', style: muted }, t('repoPath')),
+                h('input', { id: 'dsh-github-repo-path', type: 'text', value: repoPath, onChange: e => setRepoPath(e.target.value), placeholder: '/path/to/checkout', style: inputStyle }),
+              ),
               h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer' } },
                 h('input', { type: 'checkbox', checked: protectMain, onChange: e => setProtectMain(e.target.checked) }),
                 h('span', null, t('protectMain')),
