@@ -5,36 +5,82 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const NS = 'githubConnect'
     const en = {
+      settingsTitle: 'GitHub connection',
+      settingsHint: 'Sign in with GitHub, bind a repository, and let the agent run guarded git and GitHub API operations.',
       connect: 'Connect GitHub',
-      connected: 'GitHub connected',
       disconnect: 'Disconnect',
+      connected: 'GitHub connected',
+      notConnected: 'Not connected',
       working: 'Working…',
       opening: 'Opening GitHub…',
       waiting: 'Waiting for GitHub login…',
       failed: 'GitHub login did not complete',
-      ready: 'Connected. The agent can now run github_git.',
+      ready: 'Connected. The agent can now run github_git and github_api.',
       popupBlocked: 'Allow pop-ups for DSH, then click Connect GitHub again.',
       deviceHint: 'Confirm this code on GitHub, then DSH will sign in automatically:',
       apiError: 'GitHub connection service is unavailable. Reload DSH and try again.',
-      settingsTitle: 'GitHub connection',
-      settingsHint: 'Sign in with GitHub so the agent can run git add, commit, push and pull.',
-      configureHint: 'No OAuth app setup is needed. Click the button and approve the device code on GitHub; DSH stores the resulting login automatically.',
+      account: 'Account',
+      scope: 'Scope',
+      authorizedAt: 'Authorized',
+      verifiedOk: 'Connection verified',
+      verifiedBad: 'Connection check failed',
+      verify: 'Verify connection',
+      repoTitle: 'Repository binding',
+      repoPath: 'Repository path',
+      save: 'Save',
+      saved: 'Settings saved',
+      scan: 'Scan repositories',
+      noRepos: 'No repositories found',
+      chooseRepo: 'Choose a repository…',
+      protectMain: 'Block direct pushes to main / master',
+      protectMainHint: 'When enabled, github_git refuses push and commit_push on main/master. Create a feature branch instead.',
+      branch: 'Branch',
+      clean: 'Clean',
+      dirty: 'Has uncommitted changes',
+      remote: 'Remote',
+      boundRepo: 'Active repository',
+      noBoundRepo: 'No repository bound. Git tools default to the current working directory.',
+      toolsHint: 'Agent tools: github_status, github_repo, github_git, github_api, github_login, github_logout.',
+      configureHint: 'No OAuth app setup is needed. Device login stores the token in the local DSH credential store.',
     }
     const zh = {
+      settingsTitle: 'GitHub 连接',
+      settingsHint: '登录 GitHub、绑定仓库，代理即可执行受保护的 Git 与 GitHub API 操作。',
       connect: '连接 GitHub',
-      connected: 'GitHub 已连接',
       disconnect: '断开连接',
+      connected: 'GitHub 已连接',
+      notConnected: '未连接',
       working: '处理中…',
       opening: '正在打开 GitHub…',
       waiting: '等待 GitHub 登录完成…',
       failed: 'GitHub 登录未完成',
-      ready: '已连接，现在可以让代理执行 github_git。',
+      ready: '已连接，现在可以让代理执行 github_git 和 github_api。',
       popupBlocked: '请允许 DSH 弹出窗口，然后重新点击“连接 GitHub”。',
       deviceHint: '在 GitHub 页面确认此代码，DSH 会自动完成登录：',
       apiError: 'GitHub 连接服务不可用，请重新加载 DSH 后重试。',
-      settingsTitle: 'GitHub 连接',
-      settingsHint: '使用 GitHub 登录，代理即可执行 git add、commit、push、pull。',
-      configureHint: '无需配置 OAuth App。点击按钮后在 GitHub 页面确认设备代码，DSH 会自动保存登录状态。',
+      account: '账号',
+      scope: '授权范围',
+      authorizedAt: '授权时间',
+      verifiedOk: '连接验证通过',
+      verifiedBad: '连接验证失败',
+      verify: '验证连接',
+      repoTitle: '仓库绑定',
+      repoPath: '仓库路径',
+      save: '保存',
+      saved: '设置已保存',
+      scan: '扫描仓库',
+      noRepos: '未发现仓库',
+      chooseRepo: '选择仓库…',
+      protectMain: '禁止直接推送到 main / master',
+      protectMainHint: '开启后 github_git 会拒绝在 main/master 上执行 push 和 commit_push，请先建功能分支。',
+      branch: '分支',
+      clean: '干净',
+      dirty: '有未提交改动',
+      remote: '远端',
+      boundRepo: '当前仓库',
+      noBoundRepo: '未绑定仓库，Git 工具默认使用当前工作目录。',
+      toolsHint: '代理工具：github_status、github_repo、github_git、github_api、github_login、github_logout。',
+      configureHint: '无需配置 OAuth App。设备登录会把令牌保存到 DSH 本地凭据库。',
     }
 
     return {
@@ -58,40 +104,64 @@ window.__ModuleLoader__.load({
           )
         }
 
-        function GithubControl() {
-          const [connected, setConnected] = React.useState(false)
-          const [login, setLogin] = React.useState('')
+        const buttonStyle = {
+          display: 'inline-flex', alignItems: 'center', gap: '5px', height: '26px',
+          padding: '0 10px', borderRadius: 'var(--dsw-radius-sm)', cursor: 'pointer', flex: 'none',
+          border: '0.5px solid var(--dsw-alias-border-l3)',
+          background: 'var(--dsw-alias-interactive-bg-hover)',
+          color: 'var(--dsw-alias-label-primary)',
+          font: 'inherit', fontSize: '12px', lineHeight: '18px', whiteSpace: 'nowrap',
+        }
+        const inputStyle = {
+          boxSizing: 'border-box', flex: '1 1 260px', minWidth: '180px', height: '28px',
+          padding: '0 8px', borderRadius: 'var(--dsw-radius-sm)',
+          border: '0.5px solid var(--dsw-alias-border-l3)',
+          background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)',
+          font: 'inherit', fontSize: '12px',
+        }
+
+        function GithubSettings() {
+          const [status, setStatus] = React.useState(null)
+          const [repos, setRepos] = React.useState([])
+          const [repoPath, setRepoPath] = React.useState('')
+          const [protectMain, setProtectMain] = React.useState(true)
           const [busy, setBusy] = React.useState(false)
           const [notice, setNotice] = React.useState('')
           const alive = React.useRef(true)
+
           React.useEffect(() => {
             alive.current = true
             return () => { alive.current = false }
           }, [])
+
+          async function refresh() {
+            const data = await api('/status')
+            if (!alive.current) return data
+            setStatus(data)
+            setRepoPath(data.prefs?.repoPath || '')
+            setProtectMain(data.prefs?.protectMain !== false)
+            return data
+          }
+
           React.useEffect(() => {
-            api('/status').then(data => {
-              if (!alive.current) return
-              if (data.connected && data.login) {
-                setConnected(true); setLogin(data.login); setNotice(t('ready'))
-              } else if (data.error) {
-                setNotice(data.error)
-              }
-            }).catch(() => {})
+            refresh().catch(() => { if (alive.current) setNotice(t('apiError')) })
           }, [])
 
           async function readStatus() {
             const data = await api('/status')
-            return data.connected && data.login ? `@${data.login}` : (data.error ? `!${data.error}` : '')
+            if (data.connected && data.login) return `@${data.login}`
+            return data.error ? `!${data.error}` : ''
           }
 
-          async function onClick() {
+          async function onLoginClick() {
             if (busy) return
             setBusy(true)
             let win = null
             try {
-              if (connected) {
+              if (status?.connected) {
                 await api('/logout', { method: 'POST' })
-                if (alive.current) { setConnected(false); setLogin(''); setNotice('') }
+                setNotice('')
+                await refresh()
                 return
               }
               setNotice(t('opening'))
@@ -112,13 +182,13 @@ window.__ModuleLoader__.load({
               if (alive.current) setNotice(deviceCode ? `${t('deviceHint')} ${deviceCode}` : t('waiting'))
               for (let i = 0; i < 75 && alive.current; i++) {
                 await new Promise(r => setTimeout(r, 2000))
-                const status = await readStatus()
-                if (status.startsWith('@')) {
-                  if (alive.current) { setConnected(true); setLogin(status.slice(1)); setNotice(t('ready')) }
+                const state = await readStatus()
+                if (state.startsWith('@')) {
+                  if (alive.current) { setNotice(t('ready')); await refresh() }
                   return
                 }
-                if (status.startsWith('!')) {
-                  if (alive.current) setNotice(status.slice(1))
+                if (state.startsWith('!')) {
+                  if (alive.current) setNotice(state.slice(1))
                   return
                 }
               }
@@ -131,38 +201,96 @@ window.__ModuleLoader__.load({
             }
           }
 
-          const label = busy ? t('working') : connected ? `@${login} · ${t('disconnect')}` : t('connect')
-          return h('div', { style: { display: 'inline-flex', alignItems: 'center', gap: '6px', maxWidth: '100%', minWidth: 0 } },
-            h('button', {
-              type: 'button', disabled: busy, onClick,
-              'aria-label': connected ? `${t('connected')} @${login}, ${t('disconnect')}` : t('connect'),
-              'aria-busy': busy,
-              title: connected ? `${t('connected')} @${login} — ${t('disconnect')}` : t('connect'),
-              onFocus: e => { e.currentTarget.style.outline = '2px solid var(--dsw-alias-state-business-primary)' },
-              onBlur: e => { e.currentTarget.style.outline = 'none' },
-              style: {
-                display: 'inline-flex', alignItems: 'center', gap: '5px', height: '24px',
-                padding: '0 9px', borderRadius: '999px', cursor: busy ? 'default' : 'pointer', flex: 'none',
-                border: '0.5px solid var(--dsw-alias-border-l3)',
-                background: 'var(--dsw-alias-interactive-bg-hover)',
-                color: connected ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-secondary)',
-                opacity: busy ? 0.7 : 1,
-                font: 'inherit', fontSize: '12px', lineHeight: '18px', whiteSpace: 'nowrap',
-              },
-            }, glyph(14), h('span', null, label)),
-            notice ? h('span', {
-              role: 'status', 'aria-live': 'polite', title: notice,
-              style: { color: 'var(--dsw-alias-label-caption)', fontSize: '12px', lineHeight: '16px', maxWidth: '260px', whiteSpace: 'normal', overflowWrap: 'anywhere' },
-            }, notice) : null,
-          )
-        }
+          async function onVerify() {
+            if (busy) return
+            setBusy(true)
+            try {
+              const data = await api('/verify', { method: 'POST' })
+              if (alive.current) setNotice(data.ok ? `${t('verifiedOk')} @${data.login}` : `${t('verifiedBad')}: ${data.error || ''}`)
+              await refresh()
+            } catch (e) {
+              if (alive.current) setNotice(e?.message || String(e))
+            } finally {
+              if (alive.current) setBusy(false)
+            }
+          }
 
-        function GithubSettings() {
-          return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px', maxWidth: '720px' } },
+          async function onScan() {
+            if (busy) return
+            setBusy(true)
+            try {
+              const data = await api('/repos', { method: 'GET' })
+              if (alive.current) setRepos(data.repos || [])
+            } catch (e) {
+              if (alive.current) setNotice(e?.message || String(e))
+            } finally {
+              if (alive.current) setBusy(false)
+            }
+          }
+
+          async function onSave() {
+            if (busy) return
+            setBusy(true)
+            try {
+              const data = await api('/prefs', { method: 'POST', body: JSON.stringify({ repoPath, protectMain }) })
+              if (alive.current) { setNotice(t('saved')); setStatus(data); setRepoPath(data.prefs?.repoPath || ''); setProtectMain(data.prefs?.protectMain !== false) }
+            } catch (e) {
+              if (alive.current) setNotice(e?.message || String(e))
+            } finally {
+              if (alive.current) setBusy(false)
+            }
+          }          const connected = Boolean(status?.connected)
+          const repo = status?.repo || null
+          const verified = status?.verified || null
+          const boxStyle = { display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', borderRadius: 'var(--dsw-radius-md)', border: '0.5px solid var(--dsw-alias-border-l3)' }
+          const muted = { color: 'var(--dsw-alias-label-caption)', fontSize: '12px', lineHeight: '18px', overflowWrap: 'anywhere' }
+          return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px', maxWidth: '760px' } },
             h('h2', { style: { margin: 0, fontSize: '16px', lineHeight: '24px', color: 'var(--dsw-alias-label-primary)' } }, t('settingsTitle')),
             h('p', { style: { margin: 0, fontSize: '13px', lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' } }, t('settingsHint')),
-            h(GithubControl),
-            h('p', { style: { margin: 0, fontSize: '12px', lineHeight: '18px', color: 'var(--dsw-alias-label-caption)', overflowWrap: 'anywhere' } }, t('configureHint')),
+
+            h('div', { style: boxStyle },
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                h('span', { style: { fontSize: '13px', fontWeight: 500, color: 'var(--dsw-alias-label-primary)' } }, t('account')),
+                h('span', { style: { fontSize: '13px', color: connected ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-secondary)' } }, connected ? `@${status.login}${status.name ? ` (${status.name})` : ''}` : t('notConnected')),
+                h('button', { type: 'button', disabled: busy, onClick: onLoginClick, 'aria-busy': busy, style: buttonStyle }, busy ? t('working') : connected ? t('disconnect') : t('connect')),
+                connected ? h('button', { type: 'button', disabled: busy, onClick: onVerify, style: buttonStyle }, t('verify')) : null,
+              ),
+              connected ? h('div', { style: { display: 'flex', gap: '16px', flexWrap: 'wrap', ...muted } },
+                h('span', null, `${t('scope')}: ${status.scope || 'repo'}`),
+                status.obtainedAt ? h('span', null, `${t('authorizedAt')}: ${new Date(status.obtainedAt).toLocaleString()}`) : null,
+                verified ? h('span', { style: { color: verified.ok ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-error-primary)' } }, verified.ok ? t('verifiedOk') : `${t('verifiedBad')}: ${verified.message}`) : null,
+              ) : null,
+              notice ? h('div', { role: 'status', 'aria-live': 'polite', style: { ...muted, color: 'var(--dsw-alias-label-secondary)' } }, notice) : null,
+            ),
+
+            h('div', { style: boxStyle },
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                h('span', { style: { fontSize: '13px', fontWeight: 500, color: 'var(--dsw-alias-label-primary)' } }, t('repoTitle')),
+                h('button', { type: 'button', disabled: busy, onClick: onScan, style: buttonStyle }, t('scan')),
+                h('button', { type: 'button', disabled: busy, onClick: onSave, style: buttonStyle }, t('save')),
+              ),
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                h('label', { htmlFor: 'dsh-github-repo-path', style: muted }, t('repoPath')),
+                h('input', { id: 'dsh-github-repo-path', type: 'text', value: repoPath, onChange: e => setRepoPath(e.target.value), placeholder: '/path/to/repo', style: inputStyle }),
+              ),
+              repos.length ? h('select', { 'aria-label': t('chooseRepo'), value: repoPath, onChange: e => setRepoPath(e.target.value), style: { ...inputStyle, flex: '1 1 100%' } },
+                h('option', { value: '' }, t('chooseRepo')),
+                ...repos.map(item => h('option', { key: item.path, value: item.path }, `${item.path} (${item.branch || 'detached'}, ${item.dirty ? 'dirty' : 'clean'})`)),
+              ) : null,
+              h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer' } },
+                h('input', { type: 'checkbox', checked: protectMain, onChange: e => setProtectMain(e.target.checked) }),
+                h('span', null, t('protectMain')),
+              ),
+              h('div', { style: muted }, t('protectMainHint')),
+              repo ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px', ...muted } },
+                h('div', null, `${t('boundRepo')}: ${repo.path}`),
+                h('div', null, `${t('branch')}: ${repo.branch || '(detached)'} · ${t('remote')}: ${repo.remote || '(none)'}`),
+                h('div', null, repo.dirty ? `${t('dirty')}: ${repo.changes.length}` : t('clean')),
+              ) : h('div', { style: muted }, t('noBoundRepo')),
+            ),
+
+            h('p', { style: muted }, t('toolsHint')),
+            h('p', { style: muted }, t('configureHint')),
           )
         }
 
