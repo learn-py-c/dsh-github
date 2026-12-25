@@ -238,7 +238,7 @@ export function apply(ctx, rawConfig = {}) {
   }
 
   async function scanRepos(prefs, token) {
-    const roots = prefs.scanRoots.length ? prefs.scanRoots : [...new Set([process.cwd(), dirname(process.cwd())])]
+    const roots = prefs.scanRoots.length ? prefs.scanRoots : [process.cwd()]
     const found = new Map()
     const visited = new Set()
     const maxDepth = Math.max(0, Math.min(4, Number(config.scanDepth) || 2))

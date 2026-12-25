@@ -27,6 +27,7 @@ window.__ModuleLoader__.load({
       verify: 'Verify connection',
       repoTitle: 'Repository binding',
       repoPath: 'Repository path',
+      scanRoot: 'Scan root (optional)',
       save: 'Save',
       saved: 'Settings saved',
       scan: 'Scan repositories',
@@ -66,6 +67,7 @@ window.__ModuleLoader__.load({
       verify: '验证连接',
       repoTitle: '仓库绑定',
       repoPath: '仓库路径',
+      scanRoot: '扫描目录（可选）',
       save: '保存',
       saved: '设置已保存',
       scan: '扫描仓库',
@@ -124,6 +126,7 @@ window.__ModuleLoader__.load({
           const [status, setStatus] = React.useState(null)
           const [repos, setRepos] = React.useState([])
           const [repoPath, setRepoPath] = React.useState('')
+          const [scanRoot, setScanRoot] = React.useState('')
           const [protectMain, setProtectMain] = React.useState(true)
           const [busy, setBusy] = React.useState(false)
           const [notice, setNotice] = React.useState('')
@@ -139,6 +142,7 @@ window.__ModuleLoader__.load({
             if (!alive.current) return data
             setStatus(data)
             setRepoPath(data.prefs?.repoPath || '')
+            setScanRoot(data.prefs?.scanRoots?.[0] || '')
             setProtectMain(data.prefs?.protectMain !== false)
             return data
           }
@@ -219,7 +223,7 @@ window.__ModuleLoader__.load({
             if (busy) return
             setBusy(true)
             try {
-              const data = await api('/repos', { method: 'GET' })
+              const data = await api('/repos', { method: 'POST', body: JSON.stringify({ scanRoots: scanRoot ? [scanRoot] : undefined }) })
               if (alive.current) setRepos(data.repos || [])
             } catch (e) {
               if (alive.current) setNotice(e?.message || String(e))
@@ -232,8 +236,8 @@ window.__ModuleLoader__.load({
             if (busy) return
             setBusy(true)
             try {
-              const data = await api('/prefs', { method: 'POST', body: JSON.stringify({ repoPath, protectMain }) })
-              if (alive.current) { setNotice(t('saved')); setStatus(data); setRepoPath(data.prefs?.repoPath || ''); setProtectMain(data.prefs?.protectMain !== false) }
+              const data = await api('/prefs', { method: 'POST', body: JSON.stringify({ repoPath, protectMain, scanRoots: scanRoot ? [scanRoot] : [] }) })
+              if (alive.current) { setNotice(t('saved')); setStatus(data); setRepoPath(data.prefs?.repoPath || ''); setProtectMain(data.prefs?.protectMain !== false); setScanRoot(data.prefs?.scanRoots?.[0] || '') }
             } catch (e) {
               if (alive.current) setNotice(e?.message || String(e))
             } finally {
@@ -272,6 +276,10 @@ window.__ModuleLoader__.load({
               h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
                 h('label', { htmlFor: 'dsh-github-repo-path', style: muted }, t('repoPath')),
                 h('input', { id: 'dsh-github-repo-path', type: 'text', value: repoPath, onChange: e => setRepoPath(e.target.value), placeholder: '/path/to/repo', style: inputStyle }),
+              ),
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                h('label', { htmlFor: 'dsh-github-scan-root', style: muted }, t('scanRoot')),
+                h('input', { id: 'dsh-github-scan-root', type: 'text', value: scanRoot, onChange: e => setScanRoot(e.target.value), placeholder: '/parent/of/repos', style: inputStyle }),
               ),
               repos.length ? h('select', { 'aria-label': t('chooseRepo'), value: repoPath, onChange: e => setRepoPath(e.target.value), style: { ...inputStyle, flex: '1 1 100%' } },
                 h('option', { value: '' }, t('chooseRepo')),
